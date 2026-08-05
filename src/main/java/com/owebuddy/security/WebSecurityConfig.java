@@ -72,7 +72,7 @@ public class WebSecurityConfig {
             .sessionManagement().sessionCreationPolicy(SessionCreationPolicy.STATELESS).and()
             .authorizeRequests()
             .antMatchers("/api/auth/**").permitAll()
-            .antMatchers("/", "/index.html", "/css/**", "/js/**", "/images/**", "/favicon.ico", "/h2-console/**").permitAll()
+            .antMatchers("/", "/index.html", "/css/**", "/js/**", "/images/**", "/favicon.ico", "/h2-console/**", "/health").permitAll()
             .anyRequest().authenticated();
         
         // Fix H2 console frames
