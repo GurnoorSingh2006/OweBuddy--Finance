@@ -1,0 +1,17 @@
+version: '3.8'
+
+services:
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      # SMTP details (Optional - override at runtime)
+      - MAIL_USERNAME=owebuddy13525@gmail.com
+      - MAIL_PASSWORD=hlcp xoiz qjrw qyib
+    volumes:
+      - owebuddy-data:/app/data
+
+volumes:
+  owebuddy-data:
