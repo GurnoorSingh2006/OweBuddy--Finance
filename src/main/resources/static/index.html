@@ -94,6 +94,7 @@
         <main class="container">
             <nav class="tabs-navigation">
                 <button class="tab-btn active" data-tab="dashboard">📊 Dashboard</button>
+                <button class="tab-btn" data-tab="groups">🎒 Groups</button>
                 <button class="tab-btn" data-tab="expenses">➕ Add Expense</button>
                 <button class="tab-btn" data-tab="history">📋 History</button>
                 <button class="tab-btn" data-tab="friends">👥 Friends</button>
@@ -121,7 +122,7 @@
                     </div>
                 </div>
 
-                <div class="glass-panel" style="padding: 2.5rem; margin-bottom: 3rem;">
+                <div class="glass-panel" style="padding: 2.5rem; margin-bottom: 2rem;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
                         <div>
                             <h2 style="font-size: 1.5rem; font-weight: 800;">Suggested Actions</h2>
@@ -134,6 +135,53 @@
                         <div style="text-align: center; padding: 2rem; color: var(--text-muted);">No outstanding balances. Everything is settled!</div>
                     </div>
                 </div>
+
+                <div class="glass-panel" style="padding: 2.5rem; margin-bottom: 3rem;">
+                    <div style="margin-bottom: 1.5rem;">
+                        <h2 style="font-size: 1.5rem; font-weight: 800;">Recent Activity Log</h2>
+                        <p style="color: var(--text-secondary); font-size: 0.9rem;">Real-time updates of actions in your group circles</p>
+                    </div>
+                    <div id="activities-timeline" class="suggested-list">
+                        <div style="text-align: center; padding: 2rem; color: var(--text-muted);">No activities recorded yet.</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ================= GROUPS TAB ================= -->
+            <div class="tab-content" id="groups">
+                <div class="friends-grid" id="groups-list-container">
+                    <!-- Dynamic groups list cards -->
+                </div>
+
+                <div class="glass-panel" style="max-width: 540px; margin: 3rem auto 0; padding: 2.5rem 2rem;">
+                    <h3 style="font-size: 1.3rem; font-weight: 800; margin-bottom: 1.5rem;">Create New Group</h3>
+                    <form id="create-group-form">
+                        <div class="form-group">
+                            <label for="group-name">Group Name</label>
+                            <input type="text" id="group-name" placeholder="e.g. Goa Trip 2026, Room 302" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="group-description">Description</label>
+                            <input type="text" id="group-description" placeholder="Short description of the group">
+                        </div>
+                        <div class="form-group">
+                            <label for="group-type">Group Type</label>
+                            <select id="group-type">
+                                <option value="trip">✈️ Trip / Vacation</option>
+                                <option value="home">🏠 Home / Apartment</option>
+                                <option value="event">🎉 Event / Activity</option>
+                                <option value="other">📦 Other</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Group Members (Select Friends)</label>
+                            <div class="checkbox-group" id="group-members-checkboxes">
+                                <!-- Checkboxes injected here -->
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-block">🎒 Create Group</button>
+                    </form>
+                </div>
             </div>
 
             <!-- ================= ADD EXPENSE TAB ================= -->
@@ -145,15 +193,37 @@
                     </div>
                     <form id="expense-form">
                         <div class="form-group">
+                            <label for="expense-group">Group (Optional)</label>
+                            <select id="expense-group">
+                                <option value="">No Group (Direct Friend Split)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
                             <label for="expense-description">Description</label>
                             <input type="text" id="expense-description" placeholder="e.g. Dinner, Rent, Uber bill" required>
                         </div>
-                        <div class="form-group">
-                            <label for="expense-amount">Amount</label>
-                            <div class="input-with-icon">
-                                <span class="input-icon">$</span>
-                                <input type="number" id="expense-amount" step="0.01" min="0.01" placeholder="0.00" required>
+                        <div class="form-group" style="display: flex; gap: 1rem;">
+                            <div style="flex: 2;">
+                                <label for="expense-amount">Amount</label>
+                                <div class="input-with-icon">
+                                    <span class="input-icon" id="amount-currency-symbol">$</span>
+                                    <input type="number" id="expense-amount" step="0.01" min="0.01" placeholder="0.00" required>
+                                </div>
                             </div>
+                            <div style="flex: 1;">
+                                <label for="expense-currency">Currency</label>
+                                <select id="expense-currency">
+                                    <option value="USD">USD ($)</option>
+                                    <option value="EUR">EUR (€)</option>
+                                    <option value="INR">INR (₹)</option>
+                                    <option value="GBP">GBP (£)</option>
+                                    <option value="CAD">CAD (C$)</option>
+                                    <option value="AUD">AUD (A$)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div id="currency-conversion-info" style="font-size: 0.85rem; color: var(--text-secondary); margin-top: -1rem; margin-bottom: 1.5rem; display: none;">
+                            Converts to approx. <strong id="converted-amount-value">$0.00</strong> USD
                         </div>
                         <div class="form-group">
                             <label for="expense-paid-by">Paid By</label>

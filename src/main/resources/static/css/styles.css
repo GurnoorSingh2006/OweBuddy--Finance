@@ -847,3 +847,64 @@ input:checked + .toggle-slider:before {
         align-self: flex-end;
     }
 }
+
+/* --- GROUP CARDS & VIEWS --- */
+.group-badge {
+    position: absolute;
+    top: 0.75rem;
+    left: 0.75rem;
+    font-size: 0.65rem;
+    padding: 0.15rem 0.5rem;
+    border-radius: 8px;
+    background: var(--secondary-light);
+    color: var(--secondary);
+    border: 1px solid rgba(99, 102, 241, 0.2);
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+/* --- ACTIVITY FEED TIMELINE --- */
+.activity-log-item {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--border-glass);
+    border-radius: var(--border-radius-sm);
+    background: rgba(255, 255, 255, 0.01);
+    transition: var(--transition);
+}
+
+.activity-log-item:hover {
+    background: rgba(255, 255, 255, 0.03);
+    border-color: var(--border-glass-hover);
+}
+
+.activity-icon {
+    font-size: 1.25rem;
+    min-width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 50%;
+    background: var(--primary-light);
+    color: var(--primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.activity-content {
+    flex: 1;
+}
+
+.activity-text {
+    font-weight: 600;
+    font-size: 0.9rem;
+    color: var(--text-primary);
+}
+
+.activity-time {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin-top: 0.2rem;
+}
+

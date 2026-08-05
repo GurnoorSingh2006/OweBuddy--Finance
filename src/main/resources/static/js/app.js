@@ -4,6 +4,9 @@ let currentUser = JSON.parse(localStorage.getItem('owebuddy_user'));
 let friends = [];
 let expenses = [];
 let debts = [];
+let groups = [];
+let exchangeRates = { USD: 1.0, EUR: 0.92, INR: 83.0, GBP: 0.79, CAD: 1.36, AUD: 1.51 }; // Default fallbacks
+
 let categoryChartObj = null;
 let monthlyChartObj = null;
 
@@ -59,6 +62,7 @@ function checkSession() {
         authWrapper.style.display = 'none';
         appWrapper.style.display = 'block';
         updateHeaderProfile();
+        loadExchangeRates();
         loadDashboardData();
     } else {
         authWrapper.style.display = 'flex';
@@ -104,7 +108,6 @@ async function apiCall(endpoint, method = 'GET', body = null) {
             return null;
         }
         
-        // For endpoints that return JSON
         const text = await response.text();
         return text ? JSON.parse(text) : null;
     } catch (error) {
@@ -165,6 +168,18 @@ function handleLogout() {
     checkSession();
 }
 
+// Load exchange rates map from backend
+async function loadExchangeRates() {
+    try {
+        const rates = await apiCall('/currencies/rates');
+        if (rates) {
+            exchangeRates = rates;
+        }
+    } catch (e) {
+        console.warn("Could not load exchange rates from API, using default fallbacks.", e);
+    }
+}
+
 // Tab Navigation
 function setupTabNavigation() {
     const tabButtons = document.querySelectorAll('.tab-btn');
@@ -183,6 +198,8 @@ function setupTabNavigation() {
             // Tab-specific loads
             if (targetTab === 'dashboard') {
                 loadDashboardData();
+            } else if (targetTab === 'groups') {
+                loadGroupsData();
             } else if (targetTab === 'expenses') {
                 initExpenseForm();
             } else if (targetTab === 'history') {
@@ -204,12 +221,18 @@ async function fetchFriends() {
     return friends;
 }
 
+async function fetchGroups() {
+    groups = await apiCall('/groups');
+    return groups;
+}
+
 // ================= DASHBOARD TAB LOGIC =================
 async function loadDashboardData() {
     try {
         await fetchFriends();
         debts = await apiCall('/debts');
         renderDashboard();
+        await loadActivities();
     } catch (err) {
         showToast('Error loading dashboard summaries.', 'error');
     }
@@ -265,14 +288,139 @@ function renderDashboard() {
     });
 }
 
+// Load and render recent activities log
+async function loadActivities() {
+    try {
+        const list = await apiCall('/activities');
+        const container = document.getElementById('activities-timeline');
+        container.innerHTML = '';
+
+        if (!list || list.length === 0) {
+            container.innerHTML = `<div style="text-align: center; padding: 2rem; color: var(--text-muted);">No activities recorded yet.</div>`;
+            return;
+        }
+
+        list.forEach(act => {
+            const item = document.createElement('div');
+            item.className = 'activity-log-item';
+
+            // Parse time
+            const date = new Date(act.timestamp);
+            const timeStr = date.toLocaleString();
+
+            let icon = '🔔';
+            if (act.description.includes('Friend added')) icon = '👥';
+            if (act.description.includes('Friend deleted')) icon = '🗑️';
+            if (act.description.includes('Group created')) icon = '🎒';
+            if (act.description.includes('Expense added')) icon = '➕';
+            if (act.description.includes('Settlement logged')) icon = '💰';
+
+            item.innerHTML = `
+                <div class="activity-icon">${icon}</div>
+                <div class="activity-content">
+                    <div class="activity-text">${act.description}</div>
+                    <div class="activity-time">${timeStr}</div>
+                </div>
+            `;
+            container.appendChild(item);
+        });
+    } catch (e) {
+        console.error("Could not load activity feed logs", e);
+    }
+}
+
+// ================= GROUPS TAB LOGIC =================
+async function loadGroupsData() {
+    try {
+        await fetchFriends();
+        await fetchGroups();
+        renderGroupsList();
+        populateFriendsInCreateGroupForm();
+    } catch (e) {
+        showToast('Failed to load groups directory.', 'error');
+    }
+}
+
+function renderGroupsList() {
+    const container = document.getElementById('groups-list-container');
+    container.innerHTML = '';
+
+    if (!groups || groups.length === 0) {
+        container.innerHTML = `<div class="glass-panel" style="grid-column: 1 / -1; padding: 3rem; text-align: center; color: var(--text-muted);">No groups created yet. Organize your friends into a group below!</div>`;
+        return;
+    }
+
+    groups.forEach(g => {
+        const item = document.createElement('div');
+        item.className = 'glass-panel friend-item';
+        item.style.padding = '1.75rem 1.5rem';
+
+        const memberNames = g.members.map(m => m.name).join(', ');
+        const typeEmoji = g.type === 'trip' ? '✈️' : g.type === 'home' ? '🏠' : g.type === 'event' ? '🎉' : '📦';
+
+        item.innerHTML = `
+            <button class="friend-delete-btn" onclick="handleDeleteGroup(${g.id})" title="Delete group">✕</button>
+            <span class="group-badge">${g.type}</span>
+            <div class="friend-item-details" style="margin-top: 0.75rem;">
+                <div class="avatar" style="background: var(--secondary-light); border-color: var(--secondary); color: var(--secondary);">${typeEmoji}</div>
+                <div class="friend-meta">
+                    <h4>${g.name}</h4>
+                    <p style="margin-top: 0.25rem;">${g.description ? g.description : 'No description'}</p>
+                    <p style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.4rem; font-style: italic;">Members: ${memberNames}</p>
+                </div>
+            </div>
+        `;
+        container.appendChild(item);
+    });
+}
+
+function populateFriendsInCreateGroupForm() {
+    const container = document.getElementById('group-members-checkboxes');
+    container.innerHTML = '';
+
+    if (friends.length === 0) {
+        container.innerHTML = `<div style="text-align: center; color: var(--text-muted); font-size: 0.9rem; padding: 1rem;">Add friends first to select members!</div>`;
+        return;
+    }
+
+    friends.forEach(f => {
+        const label = document.createElement('label');
+        label.className = 'checkbox-item';
+        label.innerHTML = `
+            <input type="checkbox" name="group-member" value="${f.id}">
+            <span>${f.name}</span>
+        `;
+        container.appendChild(label);
+    });
+}
+
+async function handleDeleteGroup(groupId) {
+    if (!confirm('Are you sure you want to delete this group? All shared expenses will remain but be dissociated from this group.')) return;
+    try {
+        await apiCall(`/groups/${groupId}`, 'DELETE');
+        showToast('Group deleted successfully.', 'success');
+        loadGroupsData();
+    } catch (e) {
+        showToast('Failed to delete group.', 'error');
+    }
+}
+
 // ================= EXPENSE FORM LOGIC =================
 async function initExpenseForm() {
     try {
         await fetchFriends();
+        await fetchGroups();
         
         // Setup Date Default
         document.getElementById('expense-date').valueAsDate = new Date();
         
+        // Setup Group Dropdown
+        const groupSelect = document.getElementById('expense-group');
+        groupSelect.innerHTML = '<option value="">No Group (Direct Friend Split)</option>';
+        groups.forEach(g => {
+            groupSelect.innerHTML += `<option value="${g.id}">${g.name}</option>`;
+        });
+
         // Payer Selection
         const payerSelect = document.getElementById('expense-paid-by');
         payerSelect.innerHTML = '<option value="">Select who paid</option>';
@@ -281,27 +429,87 @@ async function initExpenseForm() {
         });
 
         // Split Checkboxes
-        const splitContainer = document.getElementById('split-checkboxes-container');
-        splitContainer.innerHTML = '';
+        renderSplitCheckboxes(friends);
         
-        if (friends.length === 0) {
-            splitContainer.innerHTML = `<div style="text-align: center; color: var(--text-muted); font-size: 0.9rem; padding: 1rem;">Add friends first to select splits!</div>`;
-            return;
-        }
+        // Reset Currency select to USD
+        document.getElementById('expense-currency').value = 'USD';
+        document.getElementById('amount-currency-symbol').innerText = '$';
+        document.getElementById('currency-conversion-info').style.display = 'none';
 
-        friends.forEach(f => {
-            const label = document.createElement('label');
-            label.className = 'checkbox-item';
-            label.innerHTML = `
-                <input type="checkbox" name="split-friend" value="${f.id}" checked>
-                <span>${f.name}</span>
-            `;
-            splitContainer.appendChild(label);
-        });
     } catch (err) {
         showToast('Error initializing expense form.', 'error');
     }
 }
+
+function renderSplitCheckboxes(list) {
+    const splitContainer = document.getElementById('split-checkboxes-container');
+    splitContainer.innerHTML = '';
+    
+    if (list.length === 0) {
+        splitContainer.innerHTML = `<div style="text-align: center; color: var(--text-muted); font-size: 0.9rem; padding: 1rem;">No friends available to select splits.</div>`;
+        return;
+    }
+
+    list.forEach(f => {
+        const label = document.createElement('label');
+        label.className = 'checkbox-item';
+        label.innerHTML = `
+            <input type="checkbox" name="split-friend" value="${f.id}" checked>
+            <span>${f.name}</span>
+        `;
+        splitContainer.appendChild(label);
+    });
+}
+
+// Filter split checkboxes when a group is selected
+document.getElementById('expense-group').addEventListener('change', (e) => {
+    const groupIdVal = e.target.value;
+    if (groupIdVal) {
+        const selectedGroup = groups.find(g => g.id == groupIdVal);
+        if (selectedGroup) {
+            renderSplitCheckboxes(selectedGroup.members);
+            
+            // Limit payer dropdown as well to group members
+            const payerSelect = document.getElementById('expense-paid-by');
+            payerSelect.innerHTML = '<option value="">Select who paid</option>';
+            selectedGroup.members.forEach(f => {
+                payerSelect.innerHTML += `<option value="${f.id}">${f.name}</option>`;
+            });
+        }
+    } else {
+        renderSplitCheckboxes(friends);
+        const payerSelect = document.getElementById('expense-paid-by');
+        payerSelect.innerHTML = '<option value="">Select who paid</option>';
+        friends.forEach(f => {
+            payerSelect.innerHTML += `<option value="${f.id}">${f.name}</option>`;
+        });
+    }
+});
+
+// Exchange Rate Live UI conversions
+function handleCurrencyConversionUI() {
+    const currency = document.getElementById('expense-currency').value;
+    const amountVal = parseFloat(document.getElementById('expense-amount').value);
+    
+    const symbols = { USD: '$', EUR: '€', INR: '₹', GBP: '£', CAD: 'C$', AUD: 'A$' };
+    document.getElementById('amount-currency-symbol').innerText = symbols[currency] || '$';
+
+    const infoPanel = document.getElementById('currency-conversion-info');
+    if (currency === 'USD' || isNaN(amountVal) || amountVal <= 0) {
+        infoPanel.style.display = 'none';
+        return;
+    }
+
+    // Convert: baseAmount = amount / rate_per_usd
+    const rate = exchangeRates[currency] || 1.0;
+    const baseAmount = amountVal / rate;
+
+    document.getElementById('converted-amount-value').innerText = `$${baseAmount.toFixed(2)}`;
+    infoPanel.style.display = 'block';
+}
+
+document.getElementById('expense-amount').addEventListener('input', handleCurrencyConversionUI);
+document.getElementById('expense-currency').addEventListener('change', handleCurrencyConversionUI);
 
 function toggleSelectAllFriends() {
     const checkboxes = document.querySelectorAll('input[name="split-friend"]');
@@ -372,7 +580,6 @@ function renderExpenseHistoryList() {
         return;
     }
 
-    // Sort by Date Descending
     filtered.sort((a, b) => b.date.localeCompare(a.date));
 
     filtered.forEach(e => {
@@ -380,7 +587,9 @@ function renderExpenseHistoryList() {
         item.className = 'glass-panel expense-item';
         
         const splitTagsHTML = e.splitBetween.map(f => `<span class="split-tag">${f.name}</span>`).join('');
+        
         const splitCost = e.amount / e.splitBetween.length;
+        const baseSplitCost = e.baseAmount / e.splitBetween.length;
 
         const categoryEmojis = {
             food: '🍽️',
@@ -391,11 +600,24 @@ function renderExpenseHistoryList() {
         };
         const catEmoji = categoryEmojis[e.category] || '💰';
 
+        const symbols = { USD: '$', EUR: '€', INR: '₹', GBP: '£', CAD: 'C$', AUD: 'A$' };
+        const sym = symbols[e.currency] || '$';
+
+        // Render original currency amount. If non-USD, show converted base amount next to it
+        const originalAmountStr = `${sym}${e.amount.toFixed(2)}`;
+        const baseAmountStr = e.currency !== 'USD' ? ` (≈ $${e.baseAmount.toFixed(2)} USD)` : '';
+
+        const splitOriginalStr = `${sym}${splitCost.toFixed(2)}`;
+        const splitBaseStr = e.currency !== 'USD' ? ` (≈ $${baseSplitCost.toFixed(2)} USD)` : '';
+
         item.innerHTML = `
             <div class="expense-body">
                 <div class="expense-category-icon">${catEmoji}</div>
                 <div class="expense-info">
-                    <h4>${e.description}</h4>
+                    <h4 style="display: flex; align-items: center; gap: 0.55rem;">
+                        ${e.description} 
+                        ${e.group ? `<span class="split-tag" style="background:var(--secondary-light); color:var(--secondary); font-size:0.65rem; padding: 0.1rem 0.4rem;">🎒 ${e.group.name}</span>` : ''}
+                    </h4>
                     <div class="expense-info-meta">
                         <span>Paid by: <strong>${e.paidBy.name}</strong></span>
                         <span>Date: <strong>${e.date}</strong></span>
@@ -406,9 +628,8 @@ function renderExpenseHistoryList() {
                 </div>
             </div>
             <div class="expense-cost">
-                <div class="expense-val">$${e.amount.toFixed(2)}</div>
-                <div class="expense-cost-split">Split: $${splitCost.toFixed(2)} / member</div>
-                <!-- Reminders feature -->
+                <div class="expense-val">${originalAmountStr}<span style="font-size: 0.8rem; font-weight: 500; color: var(--text-secondary);">${baseAmountStr}</span></div>
+                <div class="expense-cost-split">Split: ${splitOriginalStr}${splitBaseStr} / member</div>
                 ${e.splitBetween.some(f => f.id !== e.paidBy.id && f.balance < 0) ? `
                     <button class="btn-reminder-bell" onclick="triggerEmailReminder(${e.id})" title="Send email alerts to debtors for this expense">🔔 Remind</button>
                 ` : ''}
@@ -426,7 +647,6 @@ async function triggerEmailReminder(expenseId) {
     const splitAmount = expense.amount / expense.splitBetween.length;
     const payer = expense.paidBy;
 
-    // Send email alert to each member who owes money
     let sendCount = 0;
     
     for (const debtor of expense.splitBetween) {
@@ -462,12 +682,12 @@ function exportLedgerCSV() {
     }
 
     let csvContent = "data:text/csv;charset=utf-8,";
-    csvContent += "ID,Description,Amount,Paid By,Date,Category,Split Members,Notes\n";
+    csvContent += "ID,Description,Amount,Currency,ExchangeRate,BaseAmountUSD,Paid By,Date,Category,Split Members,Notes\n";
 
     expenses.forEach(e => {
         const splitNames = e.splitBetween.map(f => f.name).join('; ');
         const notesText = e.notes ? e.notes.replace(/,/g, ' ') : '';
-        const row = `${e.id},"${e.description.replace(/"/g, '""')}",${e.amount},"${e.paidBy.name}",${e.date},${e.category},"${splitNames}","${notesText}"`;
+        const row = `${e.id},"${e.description.replace(/"/g, '""')}",${e.amount},${e.currency},${e.exchangeRate},${e.baseAmount},"${e.paidBy.name}",${e.date},${e.category},"${splitNames}","${notesText}"`;
         csvContent += row + "\n";
     });
 
@@ -629,7 +849,6 @@ document.getElementById('settlement-from').addEventListener('change', (e) => {
     const fromId = e.target.value;
     const settleTo = document.getElementById('settlement-to');
     
-    // Select receiver dropdown, disable matching element
     Array.from(settleTo.options).forEach(opt => {
         if (opt.value === fromId) {
             opt.disabled = true;
@@ -655,8 +874,8 @@ function renderStatsOverview() {
     const categoryTotals = {};
     
     expenses.forEach(e => {
-        totalSpending += e.amount;
-        categoryTotals[e.category] = (categoryTotals[e.category] || 0) + e.amount;
+        totalSpending += e.baseAmount; // Calculate statistics in base USD amount
+        categoryTotals[e.category] = (categoryTotals[e.category] || 0) + e.baseAmount;
     });
 
     document.getElementById('stats-total-spending').innerText = `$${totalSpending.toFixed(2)}`;
@@ -684,23 +903,19 @@ function renderStatsCharts() {
     const monthlyData = {};
 
     expenses.forEach(e => {
-        // Group category
         if (categoryData[e.category] !== undefined) {
-            categoryData[e.category] += e.amount;
+            categoryData[e.category] += e.baseAmount; // Calculate in base USD
         } else {
-            categoryData.other += e.amount;
+            categoryData.other += e.baseAmount;
         }
 
-        // Group month (YYYY-MM)
         const month = e.date.substring(0, 7);
-        monthlyData[month] = (monthlyData[month] || 0) + e.amount;
+        monthlyData[month] = (monthlyData[month] || 0) + e.baseAmount;
     });
 
-    // Destroy existing charts to reload
     if (categoryChartObj) categoryChartObj.destroy();
     if (monthlyChartObj) monthlyChartObj.destroy();
 
-    // 1. Pie Chart - Categories
     const ctxCat = document.getElementById('categoryChart').getContext('2d');
     categoryChartObj = new Chart(ctxCat, {
         type: 'doughnut',
@@ -724,7 +939,6 @@ function renderStatsCharts() {
         }
     });
 
-    // 2. Bar Chart - Monthly Trends
     const months = Object.keys(monthlyData).sort();
     const values = months.map(m => monthlyData[m]);
 
@@ -781,6 +995,31 @@ function setupFormListeners() {
         }
     });
 
+    // Create Group Form
+    document.getElementById('create-group-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = document.getElementById('group-name').value.trim();
+        const description = document.getElementById('group-description').value.trim();
+        const type = document.getElementById('group-type').value;
+
+        const memberCheckboxes = document.querySelectorAll('input[name="group-member"]:checked');
+        const memberIds = Array.from(memberCheckboxes).map(c => parseInt(c.value));
+
+        if (memberIds.length === 0) {
+            showToast('Please select at least one friend to add to the group.', 'warning');
+            return;
+        }
+
+        try {
+            await apiCall('/groups', 'POST', { name, description, type, memberIds });
+            showToast(`Group "${name}" created successfully!`, 'success');
+            document.getElementById('create-group-form').reset();
+            loadGroupsData();
+        } catch (err) {
+            showToast(err.message || 'Failed to create group.', 'error');
+        }
+    });
+
     // Add Expense Form
     document.getElementById('expense-form').addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -791,6 +1030,10 @@ function setupFormListeners() {
         const category = document.getElementById('expense-category').value;
         const notes = document.getElementById('expense-notes').value.trim();
         const sendNotifications = document.getElementById('expense-send-notifications').checked;
+        const groupIdVal = document.getElementById('expense-group').value;
+        const currency = document.getElementById('expense-currency').value;
+
+        const groupId = groupIdVal ? parseInt(groupIdVal) : null;
 
         const splitCheckboxes = document.querySelectorAll('input[name="split-friend"]:checked');
         const splitBetweenIds = Array.from(splitCheckboxes).map(c => parseInt(c.value));
@@ -809,7 +1052,9 @@ function setupFormListeners() {
                 splitBetweenIds,
                 category,
                 notes,
-                sendNotifications
+                sendNotifications,
+                groupId,
+                currency
             });
 
             showToast('Expense recorded successfully!', 'success');
@@ -853,19 +1098,14 @@ function setupFormListeners() {
         }
     });
 
-    // Setup helper select all split button
     document.getElementById('select-all-friends-btn').addEventListener('click', toggleSelectAllFriends);
-
-    // Refresh Dashboard button
     document.getElementById('refresh-dashboard-btn').addEventListener('click', loadDashboardData);
-
-    // Expense History Filters
     document.getElementById('apply-filters-btn').addEventListener('click', renderExpenseHistoryList);
+    
     document.getElementById('clear-filters-btn').addEventListener('click', () => {
         document.getElementById('filter-category').value = '';
         document.getElementById('filter-friend').value = '';
         
-        // Reset date bounds (last 30 days)
         const today = new Date();
         const thirtyDaysAgo = new Date();
         thirtyDaysAgo.setDate(today.getDate() - 30);
@@ -875,7 +1115,6 @@ function setupFormListeners() {
         renderExpenseHistoryList();
     });
 
-    // Export CSV
     document.getElementById('export-csv-btn').addEventListener('click', exportLedgerCSV);
 }
 
@@ -905,7 +1144,6 @@ function showToast(message, type = 'info') {
         setTimeout(() => toast.remove(), 300);
     });
 
-    // Auto-remove after 4 seconds
     setTimeout(() => {
         if (toast.parentNode) {
             toast.style.animation = 'slideInRight 0.3s ease-in reverse forwards';

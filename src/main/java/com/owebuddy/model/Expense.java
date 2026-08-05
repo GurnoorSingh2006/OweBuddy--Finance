@@ -39,6 +39,14 @@ public class Expense {
     private String notes;
 
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "group_id")
+    private Group group;
+
+    private String currency = "USD";
+    private double exchangeRate = 1.0;
+    private double baseAmount;
+
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
@@ -54,6 +62,24 @@ public class Expense {
         this.category = category;
         this.notes = notes;
         this.user = user;
+        this.currency = "USD";
+        this.exchangeRate = 1.0;
+        this.baseAmount = amount;
+    }
+
+    public Expense(String description, double amount, Friend paidBy, LocalDate date, Set<Friend> splitBetween, String category, String notes, User user, Group group, String currency, double exchangeRate) {
+        this.description = description;
+        this.amount = amount;
+        this.paidBy = paidBy;
+        this.date = date;
+        this.splitBetween = new HashSet<>(splitBetween);
+        this.category = category;
+        this.notes = notes;
+        this.user = user;
+        this.group = group;
+        this.currency = currency != null ? currency : "USD";
+        this.exchangeRate = exchangeRate > 0 ? exchangeRate : 1.0;
+        this.baseAmount = amount / this.exchangeRate;
     }
 
     public Long getId() {
@@ -128,11 +154,43 @@ public class Expense {
         this.user = user;
     }
 
+    public Group getGroup() {
+        return group;
+    }
+
+    public void setGroup(Group group) {
+        this.group = group;
+    }
+
+    public String getCurrency() {
+        return currency;
+    }
+
+    public void setCurrency(String currency) {
+        this.currency = currency;
+    }
+
+    public double getExchangeRate() {
+        return exchangeRate;
+    }
+
+    public void setExchangeRate(double exchangeRate) {
+        this.exchangeRate = exchangeRate;
+    }
+
+    public double getBaseAmount() {
+        return baseAmount;
+    }
+
+    public void setBaseAmount(double baseAmount) {
+        this.baseAmount = baseAmount;
+    }
+
     public double getSplitAmount() {
         if (splitBetween == null || splitBetween.isEmpty()) {
             return 0.0;
         }
-        return amount / splitBetween.size();
+        return baseAmount / splitBetween.size();
     }
 
     public boolean involvesUser(Friend friend) {

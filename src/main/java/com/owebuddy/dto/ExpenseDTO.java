@@ -12,6 +12,8 @@ public class ExpenseDTO {
     private String category;
     private String notes;
     private boolean sendNotifications;
+    private Long groupId;
+    private String currency;
 
     public ExpenseDTO() {
     }
@@ -78,5 +80,21 @@ public class ExpenseDTO {
 
     public void setSendNotifications(boolean sendNotifications) {
         this.sendNotifications = sendNotifications;
+    }
+
+    public Long getGroupId() {
+        return groupId;
+    }
+
+    public void setGroupId(Long groupId) {
+        this.groupId = groupId;
+    }
+
+    public String getCurrency() {
+        return currency;
+    }
+
+    public void setCurrency(String currency) {
+        this.currency = currency;
     }
 }

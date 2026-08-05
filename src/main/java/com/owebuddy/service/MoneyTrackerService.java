@@ -25,7 +25,16 @@ public class MoneyTrackerService {
     private SettlementRepository settlementRepository;
 
     @Autowired
+    private GroupRepository groupRepository;
+
+    @Autowired
     private EmailService emailService;
+
+    @Autowired
+    private ActivityLogService activityLogService;
+
+    @Autowired
+    private CurrencyService currencyService;
 
     public List<Friend> getAllFriends(User user) {
         return friendRepository.findByUser(user);
@@ -42,7 +51,9 @@ public class MoneyTrackerService {
 
         Friend friend = new Friend(friendDTO.getName(), user);
         friend.setEmail(friendDTO.getEmail());
-        return friendRepository.save(friend);
+        Friend savedFriend = friendRepository.save(friend);
+        activityLogService.logActivity("Friend added: " + savedFriend.getName(), user);
+        return savedFriend;
     }
 
     public boolean removeFriend(Long id, User user) {
@@ -82,6 +93,7 @@ public class MoneyTrackerService {
             settlementRepository.delete(settlement);
         }
 
+        String friendName = friend.getName();
         friendRepository.delete(friend);
         
         // Flush changes before recalculating
@@ -90,6 +102,8 @@ public class MoneyTrackerService {
         settlementRepository.flush();
 
         recalculateAllBalances(user);
+        
+        activityLogService.logActivity("Friend deleted: " + friendName, user);
 
         return true;
     }
@@ -120,6 +134,9 @@ public class MoneyTrackerService {
             throw new IllegalArgumentException("No valid friends to split with");
         }
 
+        Group group = expenseDTO.getGroupId() != null ? groupRepository.findByIdAndUser(expenseDTO.getGroupId(), user).orElse(null) : null;
+        double rate = currencyService.getRate(expenseDTO.getCurrency());
+
         Expense expense = new Expense(
                 expenseDTO.getDescription(),
                 expenseDTO.getAmount(),
@@ -128,7 +145,10 @@ public class MoneyTrackerService {
                 splitBetween,
                 expenseDTO.getCategory(),
                 expenseDTO.getNotes(),
-                user
+                user,
+                group,
+                expenseDTO.getCurrency(),
+                rate
         );
 
         expense = expenseRepository.save(expense);
@@ -137,6 +157,10 @@ public class MoneyTrackerService {
         expenseRepository.flush();
         
         recalculateAllBalances(user);
+
+        String currencyCode = expense.getCurrency();
+        String groupMsg = group != null ? " in group '" + group.getName() + "'" : "";
+        activityLogService.logActivity("Expense added: " + expense.getDescription() + groupMsg + " (" + currencyCode + " " + expense.getAmount() + ")", user);
 
         if (expenseDTO.isSendNotifications()) {
             sendDebtNotifications(expense);
@@ -249,11 +273,67 @@ public class MoneyTrackerService {
         friendRepository.save(toFriend);
         friendRepository.flush();
 
+        activityLogService.logActivity("Settlement logged: " + fromFriend.getName() + " reimbursed " + toFriend.getName() + " $" + settlement.getAmount(), user);
+
         if (settlementDTO.isSendNotifications()) {
             emailService.sendSettlementNotification(fromFriend, toFriend, settlementDTO.getAmount());
         }
 
         return settlement;
+    }
+
+    // ================= GROUP MANAGEMENT =================
+
+    public List<Group> getAllGroups(User user) {
+        return groupRepository.findByUser(user);
+    }
+
+    public Group getGroupById(Long id, User user) {
+        return groupRepository.findByIdAndUser(id, user).orElse(null);
+    }
+
+    public Group addGroup(GroupDTO groupDTO, User user) {
+        Set<Friend> members = new HashSet<>();
+        for (Long friendId : groupDTO.getMemberIds()) {
+            Friend friend = getFriendById(friendId, user);
+            if (friend != null) {
+                members.add(friend);
+            }
+        }
+
+        Group group = new Group(
+                groupDTO.getName(),
+                groupDTO.getDescription(),
+                groupDTO.getType(),
+                user,
+                members
+        );
+
+        Group savedGroup = groupRepository.save(group);
+        activityLogService.logActivity("Group created: " + savedGroup.getName(), user);
+        return savedGroup;
+    }
+
+    public boolean deleteGroup(Long id, User user) {
+        Group group = getGroupById(id, user);
+        if (group == null) {
+            return false;
+        }
+
+        // Dissociate group from expenses
+        List<Expense> expenses = expenseRepository.findByUser(user);
+        for (Expense expense : expenses) {
+            if (group.equals(expense.getGroup())) {
+                expense.setGroup(null);
+                expenseRepository.save(expense);
+            }
+        }
+        expenseRepository.flush();
+
+        String name = group.getName();
+        groupRepository.delete(group);
+        activityLogService.logActivity("Group deleted: " + name, user);
+        return true;
     }
 
     public List<Debt> calculateDebts(User user) {
